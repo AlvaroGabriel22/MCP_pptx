@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "pptx-local": {
+      "command": "C:\\caminho\\para\\MCP_pptx\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "pptx_mcp"],
+      "env": {
+        "PPTX_MCP_WORKDIR": "C:\\Users\\SEU_USUARIO\\Documents\\Apresentacoes",
+        "PPTX_MCP_RENDERER": "auto"
+      }
+    }
+  }
+}

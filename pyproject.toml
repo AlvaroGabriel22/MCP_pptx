@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pptx-mcp-local"
+version = "0.1.0"
+description = "Local (offline) MCP server to build complex PowerPoint decks with python-pptx"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "python-pptx>=1.0.2",
+    "lxml>=4.9",
+    "Pillow>=9.0",
+    "XlsxWriter>=3.0",
+    "mcp>=1.2",
+]
+
+[project.scripts]
+pptx-mcp-local = "pptx_mcp.server:main"
+
+[tool.setuptools]
+packages = ["pptx_mcp"]
