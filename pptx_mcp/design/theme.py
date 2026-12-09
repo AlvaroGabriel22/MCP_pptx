@@ -34,7 +34,9 @@ class Theme:
     # layout grid
     margin_x: float = 1.6
     content_top: float = 4.7
-    content_bottom: float = 17.15
+    content_bottom: float = 16.75
+    source_y: float = 17.1
+    footer_y: float = 17.75
 
     @property
     def content_w(self) -> float:
@@ -56,21 +58,21 @@ TYPE = {
 
 PRESETS: dict[str, Theme] = {
     "executivo": Theme(
-        name="executivo", primary="#0B1F3A", secondary="#3E7CB1", accent="#E8A33D", text="#1E2630",
+        name="executivo", primary="#0B1F3A", secondary="#3C77AA", accent="#E8A33D", text="#1E2630",
         muted="#6B7685", surface="#F3F5F8", border="#DCE2EA",
-        chart_palette=["#0B1F3A", "#3E7CB1", "#E8A33D", "#9AA8B8", "#C9D3DE"]),
+        chart_palette=["#0B1F3A", "#3C77AA", "#E8A33D", "#9AA8B8", "#C9D3DE"]),
     "moderno": Theme(
-        name="moderno", primary="#111827", secondary="#6366F1", accent="#14B8A6", text="#1F2937",
+        name="moderno", primary="#111827", secondary="#5F62E7", accent="#14B8A6", text="#1F2937",
         muted="#6B7280", surface="#F3F4F6", border="#E5E7EB", on_primary_muted="#9CA3AF",
-        chart_palette=["#111827", "#14B8A6", "#6366F1", "#9CA3AF", "#D1D5DB"]),
+        chart_palette=["#111827", "#14B8A6", "#5F62E7", "#9CA3AF", "#D1D5DB"]),
     "vibrante": Theme(
         name="vibrante", primary="#2A1B5C", secondary="#7C3AED", accent="#F43F5E", text="#1F1B2E",
         muted="#6E6A80", surface="#F5F3FA", border="#E4E0EE", on_primary_muted="#B9B0D6",
         chart_palette=["#2A1B5C", "#7C3AED", "#F43F5E", "#A8A3B8", "#DDD8EA"]),
     "verde": Theme(
-        name="verde", primary="#0F3D33", secondary="#2E8B6E", accent="#F2B134", text="#1C2B27",
+        name="verde", primary="#0F3D33", secondary="#2A8065", accent="#F2B134", text="#1C2B27",
         muted="#647570", surface="#F1F6F4", border="#D8E4DF", on_primary_muted="#A9C3BA",
-        chart_palette=["#0F3D33", "#2E8B6E", "#F2B134", "#94ABA4", "#CFDDD8"]),
+        chart_palette=["#0F3D33", "#2A8065", "#F2B134", "#94ABA4", "#CFDDD8"]),
 }
 
 

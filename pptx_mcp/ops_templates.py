@@ -10,6 +10,7 @@ from .design.fit import metrics_source
 from .design.theme import PRESETS, SLIDE_H, SLIDE_W, load_theme
 from .ops_presentation import _delete_slide, _move
 from .core import to_emu
+from .audit import audit_presentation
 
 
 # --------------------------------------------------------------------------- #
@@ -279,6 +280,12 @@ def build_deck(slides: list[dict], output_path: str, theme: str | dict = "execut
         close_session(s.pres_id)
         return {"saved": False, "errors": errors,
                 "hint": "Fix the listed slides (shorten text, split lists/tables) and call build_deck again."}
+    audit = audit_presentation(s.prs, default_family=_theme_of(s).body_font)
+    if audit:
+        close_session(s.pres_id)
+        return {"saved": False, "errors": [f"[slide {i['slide']}] {i['issue']}: {i['detail']}" for i in audit],
+                "hint": "Layout audit failed (text overflow/overlap/margins/contrast). Shorten the content of the "
+                        "listed slides and call build_deck again."}
     out = resolve_path(output_path)
     if out.suffix.lower() != ".pptx":
         raise PptxToolError("output_path must end with .pptx")
@@ -289,3 +296,14 @@ def build_deck(slides: list[dict], output_path: str, theme: str | dict = "execut
     return {"saved": str(out), "pres_id": s.pres_id, "slides": len(s.prs.slides), "warnings": warnings,
             "next": "Optionally call render_slide_preview(slide_number) to look at slides; the deck stays open "
                     "for edits (save_presentation to save again)."}
+
+
+@tool(batchable=False)
+def audit_deck(pres_id: str | None = None) -> dict:
+    """Objective quality gate for the whole deck: text overflow, overlapping elements, content outside the
+    margins, table rows that will grow, low contrast, tiny fonts and broken relationships. Uses real font
+    metrics with a wide-font fallback so results hold in PowerPoint, Google Slides, Keynote and mobile viewers.
+    Run before delivering; ok=true means zero issues."""
+    s = get_session(pres_id)
+    issues = audit_presentation(s.prs, default_family=_theme_of(s).body_font)
+    return {"ok": not issues, "issues": issues}

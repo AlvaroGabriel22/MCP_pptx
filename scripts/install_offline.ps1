@@ -18,8 +18,7 @@ $py = Join-Path $root ".venv\Scripts\python.exe"
 & $py -m pip install --no-index --find-links $Wheels --no-build-isolation --no-deps -e .
 
 Write-Host "`nTestando..." -ForegroundColor Cyan
-& $py tests\test_design.py
-& $py tests\test_tools.py
+& $py tests\run_all.py
 & $py examples\design_deck.py out\design_demo.pptx
 
 Write-Host "`nInstalado. Comando do servidor MCP:" -ForegroundColor Green

@@ -14,7 +14,7 @@ from .core import TOOLS
 DESIGN_MODE_TOOLS = {
     "build_deck", "list_themes", "set_theme", "create_presentation", "open_presentation", "save_presentation",
     "close_presentation", "get_presentation_outline", "inspect_slide", "render_slide_preview", "delete_slide",
-    "move_slide", "duplicate_slide", "set_notes", "replace_text",
+    "move_slide", "duplicate_slide", "set_notes", "replace_text", "audit_deck",
 } | {name for name in TOOLS if name.startswith("slide_")}
 
 DESIGN_INSTRUCTIONS = """PowerPoint builder with a built-in design system (100% local).

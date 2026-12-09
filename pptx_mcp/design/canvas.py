@@ -2,6 +2,8 @@
 real font metrics and content that cannot fit raises a ContentError telling the agent how much to cut."""
 from __future__ import annotations
 
+from typing import NamedTuple
+
 from lxml import etree
 from pptx.chart.data import CategoryChartData
 from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION, XL_TICK_LABEL_POSITION
@@ -35,10 +37,59 @@ _ALIGN = {"left": PP_ALIGN.LEFT, "center": PP_ALIGN.CENTER, "right": PP_ALIGN.RI
 _ANCHOR = {"top": MSO_ANCHOR.TOP, "middle": MSO_ANCHOR.MIDDLE, "bottom": MSO_ANCHOR.BOTTOM}
 
 
+class TextResult(NamedTuple):
+    shape: object
+    size: float
+    h: float       # measured ink height (cm) at the final size
+    lines: int
+
+
+def _lum(hexc: str) -> float:
+    hexc = hexc.lstrip("#")
+    def ch(c):
+        c = c / 255
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = (int(hexc[i:i + 2], 16) for i in (0, 2, 4))
+    return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b)
+
+
+def contrast(a: str, b: str) -> float:
+    la, lb = sorted((_lum(a), _lum(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def readable(color: str, bg: str, large: bool) -> str:
+    """Return `color`, darkened/lightened just enough to reach WCAG AA against `bg`."""
+    need = 3.0 if large else 4.5
+    if contrast(color, bg) >= need:
+        return color
+    target = "#000000" if _lum(bg) > 0.18 else "#FFFFFF"
+    for i in range(1, 21):
+        c = mix(color, target, i * 0.05)
+        if contrast(c, bg) >= need:
+            return c
+    return target
+
+
 class Canvas:
     def __init__(self, slide, theme: Theme, slide_label: str = "slide"):
         self.slide, self.t, self.label = slide, theme, slide_label
         self.warnings: list[str] = []
+        self.bg = theme.background
+        self.fills: list[tuple] = []  # (x, y, w, h, hex) of opaque-ish filled shapes, in z-order
+        self.ct = theme.content_top
+        self.cb = theme.content_bottom
+
+    @property
+    def ch(self) -> float:
+        return self.cb - self.ct
+
+    def bg_at(self, x, y) -> str:
+        under = self.bg
+        for fx, fy, fw, fh, col in self.fills:
+            if fx <= x <= fx + fw and fy <= y <= fy + fh:
+                under = col
+        return under
 
     # ------------------------------------------------------------------ shapes
     def rect(self, x, y, w, h, fill=None, line=None, line_w=0.75, radius=None, transparency=None, name=None,
@@ -56,6 +107,9 @@ class Canvas:
             if transparency:
                 clr = sp._element.spPr.find(qn("a:solidFill"))[0]
                 etree.SubElement(clr, qn("a:alpha")).set("val", str(int((100 - transparency) * 1000)))
+            col = mix(fill, self.bg_at(x + w / 2, y + h / 2), (transparency or 0) / 100)
+            if w * h > 0.5:  # tiny markers don't count as text background
+                self.fills.append((x, y, w, h, col))
         else:
             sp.fill.background()
         if line:
@@ -83,11 +137,19 @@ class Canvas:
         ln.name = name or "tpl_line"
         return ln
 
+    def on(self, fill: str) -> str:
+        """Text color for a fill: white when it reads well (≥4.5:1), else the dark primary, else black."""
+        for c in ("#FFFFFF", self.t.primary):
+            if contrast(c, fill) >= 4.5:
+                return c
+        return "#FFFFFF" if contrast("#FFFFFF", fill) >= contrast("#000000", fill) else "#000000"
+
     # ------------------------------------------------------------------ text
     def text(self, x, y, w, h, text, size, color=None, bold=False, font="body", align="left", anchor="top",
              min_size=None, italic=False, spacing=None, caps=False, line_spacing=1.0, field="text",
-             max_lines=None, name=None, runs=None):
-        """runs: optional [(text, bold, color)] for mixed formatting in ONE paragraph (fit uses joined text)."""
+             max_lines=None, name=None, runs=None, keep_color=False) -> TextResult:
+        """Fit text in the box (shrinking down to min_size). Raises ContentError if it can't fit.
+        runs: optional [(text, bold, color)] for mixed formatting in ONE paragraph."""
         family = self.t.heading_font if font == "heading" else self.t.body_font
         text = _nbsp("" if text is None else str(text))
         if runs:
@@ -95,23 +157,33 @@ class Canvas:
         if caps:
             text = text.upper()
         joined = "".join(r[0] for r in runs) if runs else text
-        if min_size is not None and joined.strip():
-            fitted = fit.fit_size(joined, w, h, family, bold, size, min_size, line_spacing, max_lines)
+        mbold = bold or bool(runs and any(r[1] for r in runs))
+        sp_pt = (spacing or 0) / 100
+        lines = 0
+        if joined.strip():
+            fitted = fit.fit_size(joined, w, h, family, mbold, size, min_size if min_size is not None else size,
+                                  line_spacing, max_lines, sp_pt)
             if fitted is None:
-                need = fit.text_height_pt(joined, min_size, w * 28.3465, family, bold, line_spacing)
+                ms = min_size if min_size is not None else size
+                need = fit.text_height_pt(joined, ms, w * 28.3465, family, mbold, line_spacing, sp_pt)
                 ratio = (h * 28.3465) / max(need, 1)
-                max_chars = max(10, int(len(joined) * ratio * 0.9))
-                raise ContentError(f"[{self.label}] '{field}' is too long for this layout ({len(joined)} chars). "
-                                   f"Shorten it to about {max_chars} characters: \"{joined[:60]}…\"")
+                max_chars = max(5, int(len(joined) * min(ratio, 1.0) * 0.85))
+                lim = f" (max {max_lines} line{'s' if max_lines != 1 else ''})" if max_lines else ""
+                raise ContentError(f"[{self.label}] '{field}' is too long for this layout{lim} ({len(joined)} chars). "
+                                   f"Shorten it to about {max_chars} characters: \"{joined[:60]}\"")
             if fitted < size - 0.01:
                 self.warnings.append(f"[{self.label}] '{field}' auto-reduced {size}→{fitted}pt")
             size = fitted
+            lines = len(fit.wrap(joined, size, w * 28.3465, family, mbold, sp_pt))
+        ink_h = lines * size * fit.line_height(family, mbold) * line_spacing / 28.3465
         tb = self.slide.shapes.add_textbox(cm(x), cm(y), cm(w), cm(h))
         tf = tb.text_frame
         tf.word_wrap = True
         tf.auto_size = MSO_AUTO_SIZE.NONE
         tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
         tf.vertical_anchor = _ANCHOR[anchor]
+        large = size >= 18 or (mbold and size >= 14)
+        under = self.bg_at(x + min(w, 1.0) / 2, y + min(h, ink_h or h) / 2)
         paras = [None] if runs else text.split("\n")
         for i, ptxt in enumerate(paras):
             p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
@@ -126,11 +198,12 @@ class Canvas:
                 f.size = Pt(size)
                 f.bold = bool(rbold)
                 f.italic = italic
-                f.color.rgb = to_rgb(rcolor or color or self.t.text)
+                c = rcolor or color or self.t.text
+                f.color.rgb = to_rgb(c if keep_color else readable(c, under, large))
                 if spacing:
                     r._r.get_or_add_rPr().set("spc", str(int(spacing)))
         tb.name = name or "tpl_text"
-        return tb, size
+        return TextResult(tb, size, ink_h, lines)
 
     def common_size(self, texts, w, h, size, min_size, bold=False, font="body", max_lines=None, field="items"):
         """One font size that fits ALL texts (consistent look across cards/columns)."""
@@ -142,7 +215,9 @@ class Canvas:
                 continue
             f = fit.fit_size(tx, w, h, family, bold, size, min_size, 1.0, max_lines)
             if f is None:
-                raise ContentError(f"[{self.label}] '{field}[{i}]' is too long for this layout: \"{tx[:50]}\". Shorten it.")
+                lim = f" (max {max_lines} line{'s' if max_lines != 1 else ''})" if max_lines else ""
+                raise ContentError(f"[{self.label}] '{field}[{i}]' is too long for this layout{lim}: "
+                                   f"\"{tx[:50]}\". Shorten it.")
             best = min(best, f)
         return best
 
@@ -265,16 +340,18 @@ class Canvas:
         ca.tick_label_position = XL_TICK_LABEL_POSITION.LOW
         from pptx.enum.chart import XL_TICK_MARK
         ca.major_tick_mark = XL_TICK_MARK.NONE
+        if chart_type in ("bar", "bar_stacked"):
+            ca.reverse_order = True  # first category on top, like a table
         va.major_tick_mark = XL_TICK_MARK.NONE
         return gf
 
     # ------------------------------------------------------------------ table
-    def table(self, x, y, w, rows: list[list], col_widths: list[float], font_size: float, row_h: float,
+    def table(self, x, y, w, rows: list[list], col_widths: list[float], font_size: float, row_hs: list[float],
               align: list[str], highlight_rows=(), total_row=False):
         from ..ops_tables import _set_border, _set_style
         t = self.t
         nr, nc = len(rows), len(rows[0])
-        gf = self.slide.shapes.add_table(nr, nc, cm(x), cm(y), cm(w), cm(row_h * nr))
+        gf = self.slide.shapes.add_table(nr, nc, cm(x), cm(y), cm(w), cm(sum(row_hs)))
         gf.name = "tpl_table"
         tbl = gf.table
         _set_style(tbl, "none")
@@ -282,7 +359,7 @@ class Canvas:
         for i, cw in enumerate(col_widths):
             tbl.columns[i].width = cm(cw)
         for r in range(nr):
-            tbl.rows[r].height = cm(row_h)
+            tbl.rows[r].height = cm(row_hs[r])
             is_head, is_total = r == 0, total_row and r == nr - 1
             is_hl = (r - 1) in highlight_rows if r > 0 else False
             for c in range(nc):
@@ -298,7 +375,7 @@ class Canvas:
                 run.text = "" if rows[r][c] is None else str(rows[r][c])
                 f = run.font
                 f.name = t.body_font
-                f.size = Pt(font_size if not is_head else max(font_size - 1, 10))
+                f.size = Pt(font_size if not is_head else max(font_size - 1, 9.5))
                 f.bold = is_head or is_total or (c == 0 and is_hl)
                 if is_head:
                     f.color.rgb = to_rgb(t.on_primary)

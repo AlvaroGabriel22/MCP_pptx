@@ -11,12 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pptx_mcp import server  # noqa: E402,F401
 from pptx_mcp.core import TOOLS as T  # noqa: E402
 
-out = sys.argv[1] if len(sys.argv) > 1 else "out/design_demo.pptx"
-theme = sys.argv[2] if len(sys.argv) > 2 else "executivo"
-
-# sample screenshot for the image layout
-img = Path(out).parent / "sample_dashboard.png"
-img.parent.mkdir(parents=True, exist_ok=True)
+# sample screenshot for the image layout (generated next to this script)
+img = Path(__file__).resolve().parent / "sample_dashboard.png"
 from PIL import Image, ImageDraw  # noqa: E402
 
 im = Image.new("RGB", (1600, 1000), "#FFFFFF")
@@ -25,7 +21,8 @@ d.rectangle([0, 0, 1600, 90], fill="#0B1F3A")
 for i, h in enumerate([380, 450, 520, 600, 690, 760]):
     d.rectangle([140 + i * 220, 900 - h, 280 + i * 220, 900], fill="#3E7CB1" if i < 5 else "#E8A33D")
 d.line([100, 900, 1500, 900], fill="#C9D3DE", width=4)
-im.save(img)
+if not img.exists():
+    im.save(img)
 
 slides = [
     {"layout": "cover", "eyebrow": "Relatório trimestral · Q4 2026",
@@ -126,5 +123,7 @@ slides = [
 ]
 
 if __name__ == "__main__":
+    out = sys.argv[1] if len(sys.argv) > 1 else "out/design_demo.pptx"
+    theme = sys.argv[2] if len(sys.argv) > 2 else "executivo"
     res = T["build_deck"](slides, out, theme=theme, footer_text="Empresa · Uso interno")
     print(json.dumps(res, ensure_ascii=False, indent=2))

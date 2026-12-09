@@ -4,7 +4,10 @@ Servidor **MCP 100% local** para que um agente de IA gere apresentações PowerP
 
 - **Design system embutido:** o agente entrega só o **conteúdo**. Layout, cores, tipografia, espaçamento e hierarquia ficam fixos em código, e todo deck sai consistente.
 - **16 layouts profissionais**, 4 temas prontos e tema customizável (cores da marca, logo, rodapé)
-- **Texto medido com métricas reais da fonte.** Se o conteúdo não cabe, o servidor recusa e diz exatamente o que encurtar. Nunca sai texto estourando.
+- **Texto medido com métricas reais da fonte**, em modo *robusto*: mede com a fonte do tema E com uma fonte larga de fallback (Arial) e usa a pior. O slide cabe no PowerPoint, Google Slides, Keynote, LibreOffice e visualizadores de celular, mesmo sem a fonte instalada.
+- **Posições em cascata**: cada bloco é posicionado pela altura medida do anterior, então nada se sobrepõe.
+- **Auditor independente** (`audit_deck`) roda antes de salvar: estouro de texto, sobreposição, margens, crescimento de tabela, contraste WCAG AA, fonte mínima e integridade do arquivo. Se algo falhar, **nada é salvo**.
+- **Contraste automático:** a cor do texto é ajustada até atingir 4,5:1 (3:1 em títulos grandes).
 - Sem Docker, sem internet, sem portas abertas (`stdio`), com instalação offline no Windows corporativo
 - `.pptx` nativo e editável: gráficos e tabelas reais, não imagens
 
@@ -20,11 +23,27 @@ Servidor **MCP 100% local** para que um agente de IA gere apresentações PowerP
 
 ---
 
+## Validação
+
+| Suíte | O que prova |
+|---|---|
+| `tests/test_fuzz.py` | **2.560 slides aleatórios** (16 layouts × 4 temas × 40 variações, do conteúdo curto ao limite): todo slide aceito passa no auditor com **zero problemas**; o que não cabe é recusado com instrução clara |
+| `tests/test_audit.py` | O auditor detecta defeitos plantados (estouro, texto sobre texto, texto cruzando card, fora da margem, contraste baixo, tabela que cresce); o deck demo abre num renderizador independente com 1 página por slide |
+| `tests/test_design.py` | Todos os layouts e temas, erros acionáveis, rollback de slide inválido |
+| `tests/test_mcp_e2e.py` | Fluxo real pelo protocolo MCP (stdio), modos `design` e `full` |
+| `tests/test_tools.py` | Ferramentas de baixo nível (tabelas, bordas, gráficos, lote) |
+
+Rode tudo com `python tests/run_all.py`.
+
+Renderização lado a lado: fonte normal (esquerda) × fonte larga substituta (direita), mesmo arquivo:
+
+![](docs/robust-check.png)
+
 ## Modos
 
 | Modo | Para quê | Ferramentas |
 |---|---|---|
-| **`design`** (padrão) | Qualidade máxima e consistente. O agente só escreve conteúdo. | 31 |
+| **`design`** (padrão) | Qualidade máxima e consistente. O agente só escreve conteúdo. | 32 |
 | `full` | Também expõe as 49 ferramentas de baixo nível (posicionar, formatar, bordas...) | 68 |
 
 Escolha com `PPTX_MCP_MODE=design|full` ou `python -m pptx_mcp --mode full`.
@@ -164,6 +183,7 @@ O script cria um `.venv`, instala tudo sem acessar a rede, roda os testes e gera
 | `PPTX_MCP_WORKDIR` | Restringe leitura/escrita a esta pasta (recomendado em ambiente corporativo). Caminhos relativos passam a ser relativos a ela. |
 | `PPTX_MCP_MODE` | `design` (padrão) ou `full`. |
 | `PPTX_MCP_FONT_DIR` | Pasta extra com arquivos .ttf para medição de texto. |
+| `PPTX_MCP_ROBUST_FIT` | `1` (padrão) mede também com fonte larga de fallback; `0` mede só com a fonte do tema (encaixe mais justo). |
 | `PPTX_MCP_RENDERER` | `auto` (padrão), `powerpoint`, `libreoffice` ou `none`, para o `render_slide_preview`. |
 
 ---
@@ -208,8 +228,7 @@ Exemplo de lote:
 ## Testes
 
 ```powershell
-.venv\Scripts\python tests\test_design.py
-.venv\Scripts\python tests\test_tools.py
+.venv\Scripts\python tests\run_all.py
 .venv\Scripts\python examples\design_deck.py out\design_demo.pptx executivo
 ```
 
@@ -229,7 +248,8 @@ pptx_mcp/
     fit.py           medição de texto com métricas reais (Pillow + TTF locais)
     canvas.py        primitivas (texto com auto-fit, cards, gráfico e tabela estilizados)
     components.py    os 16 layouts
-  ops_templates.py   ferramentas slide_*, build_deck, set_theme
+  ops_templates.py   ferramentas slide_*, build_deck, set_theme, audit_deck
+  audit.py           auditor geométrico (overflow, sobreposição, margens, contraste, integridade)
   core.py            registro de ferramentas, sessões, unidades, cores, sandbox de caminhos
   ops_presentation.py apresentação e slides
   ops_shapes.py      formas, imagens, linhas, alinhamento, z-order

@@ -3,3 +3,4 @@ lxml>=4.9
 Pillow>=9.0
 XlsxWriter>=3.0
 mcp>=1.2
+fonttools>=4.40
