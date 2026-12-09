@@ -25,11 +25,12 @@ SLIDE_SIZES = {
 # --------------------------------------------------------------------------- #
 @tool(batchable=False)
 def create_presentation(template_path: str | None = None, slide_size: str | None = "16:9",
-                        remove_template_slides: bool = False) -> dict:
+                        remove_template_slides: bool = False, theme: str | dict | None = None) -> dict:
     """Create a new presentation (blank, or based on a .pptx/.potx template) and make it active.
 
     slide_size: '16:9' (default), '4:3', 'a4', 'a4_portrait'. Ignored when a template is given.
     remove_template_slides: when using a template, delete its existing slides and keep only layouts/theme.
+    theme: visual theme for slide_* designed layouts ('executivo', 'moderno', 'vibrante', 'verde' or custom).
     Returns pres_id; most tools default to the active presentation when pres_id is omitted.
     """
     prs = open_pptx(template_path)
@@ -39,6 +40,9 @@ def create_presentation(template_path: str | None = None, slide_size: str | None
         w, h = SLIDE_SIZES[slide_size]
         prs.slide_width, prs.slide_height = to_emu(w), to_emu(h)
     s = new_session(prs, None)
+    if theme is not None:
+        from .design.theme import load_theme
+        s.meta["theme"] = load_theme(theme)
     if template_path and remove_template_slides:
         for _ in range(len(prs.slides)):
             _delete_slide(prs, 0)
@@ -64,6 +68,8 @@ def save_presentation(path: str | None = None, pres_id: str | None = None) -> di
     if s.path.suffix.lower() != ".pptx":
         raise PptxToolError("The output file must end with .pptx")
     s.path.parent.mkdir(parents=True, exist_ok=True)
+    from .ops_templates import renumber
+    renumber(s.prs)
     s.prs.save(str(s.path))
     return {"saved": str(s.path), "slides": len(s.prs.slides)}
 

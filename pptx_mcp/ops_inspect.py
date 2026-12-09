@@ -171,10 +171,10 @@ def check_layout(slide_number: int | None = None, min_font_size: float = 10, pre
     for n, sl in slides:
         shapes = list(sl.shapes)
         for sh in shapes:
-            if sh.left is None or sh.width is None:
-                continue
+            if sh.left is None or sh.width is None or sh.name.startswith("tpl_"):
+                continue  # designed shapes were already fitted with real font metrics
             if sh.left < 0 or sh.top < 0 or sh.left + sh.width > W + 1 or sh.top + sh.height > H + 1:
-                if sh.name != "Background Image":
+                if sh.name != "Background Image" and not sh.name.startswith("tpl_deco"):
                     issues.append({"slide": n, "shape_id": sh.shape_id, "issue": "outside_slide",
                                    "detail": f"box ends at ({emu_to_cm(sh.left + sh.width)}, {emu_to_cm(sh.top + sh.height)}) cm; "
                                              f"slide is {emu_to_cm(W)} x {emu_to_cm(H)} cm"})
@@ -194,7 +194,8 @@ def check_layout(slide_number: int | None = None, min_font_size: float = 10, pre
                                 if r.font.size is not None and r.font.size.pt < min_font_size and r.text.strip()})
                 if small:
                     issues.append({"slide": n, "shape_id": sh.shape_id, "issue": "small_font", "detail": f"sizes {small} pt"})
-        boxes = [sh for sh in shapes if sh.width and sh.name != "Background Image" and not _kind(sh).startswith("line")]
+        boxes = [sh for sh in shapes if sh.width and sh.name != "Background Image" and not sh.name.startswith("tpl_")
+                 and not _kind(sh).startswith("line")]
         for i, a in enumerate(boxes):
             for b in boxes[i + 1:]:
                 ix = min(a.left + a.width, b.left + b.width) - max(a.left, b.left)
@@ -207,7 +208,8 @@ def check_layout(slide_number: int | None = None, min_font_size: float = 10, pre
                         issues.append({"slide": n, "shape_id": a.shape_id, "other_shape_id": b.shape_id,
                                        "issue": "overlap", "detail": f"{ratio:.0%} of the smaller shape overlaps"})
     return {"issues": issues, "ok": not issues,
-            "note": "Shapes fully inside another (e.g. text on a card) are not reported as overlap."}
+            "note": "Shapes fully inside another (e.g. text on a card) are not reported as overlap. "
+                    "Designed (slide_*) elements are validated at creation and skipped here."}
 
 
 @tool(batchable=False)

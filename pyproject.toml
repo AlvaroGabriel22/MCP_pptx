@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pptx-mcp-local"
-version = "0.1.0"
+version = "0.2.0"
 description = "Local (offline) MCP server to build complex PowerPoint decks with python-pptx"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -20,4 +20,4 @@ dependencies = [
 pptx-mcp-local = "pptx_mcp.server:main"
 
 [tool.setuptools]
-packages = ["pptx_mcp"]
+packages = ["pptx_mcp", "pptx_mcp.design"]

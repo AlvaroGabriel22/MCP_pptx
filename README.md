@@ -1,22 +1,102 @@
-# pptx-mcp-local
+# MCP_pptx
 
-Servidor **MCP 100% local** para que um agente de IA crie e edite apresentações PowerPoint complexas usando **python-pptx**.
+Servidor **MCP 100% local** para que um agente de IA gere apresentações PowerPoint de **nível consultoria**, usando **python-pptx**.
 
-- Sem Docker, sem internet, sem portas abertas (transporte `stdio`)
-- Roda em Windows corporativo (instalação offline via wheels)
-- **49 ferramentas**: o agente escolhe o que usar e quando usar
-- Gera `.pptx` nativo e editável (tabelas e gráficos reais, não imagens)
+- **Design system embutido:** o agente entrega só o **conteúdo**. Layout, cores, tipografia, espaçamento e hierarquia ficam fixos em código, e todo deck sai consistente.
+- **16 layouts profissionais**, 4 temas prontos e tema customizável (cores da marca, logo, rodapé)
+- **Texto medido com métricas reais da fonte.** Se o conteúdo não cabe, o servidor recusa e diz exatamente o que encurtar. Nunca sai texto estourando.
+- Sem Docker, sem internet, sem portas abertas (`stdio`), com instalação offline no Windows corporativo
+- `.pptx` nativo e editável: gráficos e tabelas reais, não imagens
 
 | | |
 |---|---|
-| ![](docs/demo-1.png) | ![](docs/demo-2.png) |
-| ![](docs/demo-3.png) | ![](docs/demo-4.png) |
+| ![](docs/design-1.png) | ![](docs/design-2.png) |
+| ![](docs/design-3.png) | ![](docs/design-4.png) |
+| ![](docs/design-5.png) | ![](docs/design-6.png) |
+| ![](docs/design-7.png) | ![](docs/design-8.png) |
+| ![](docs/design-9.png) | ![](docs/design-10.png) |
 
-*Deck gerado por `examples/demo_deck.py` usando apenas as ferramentas do MCP.*
+*Deck de 19 slides gerado com UMA chamada (`build_deck`) em `examples/design_deck.py`. O agente não tomou nenhuma decisão visual.*
 
 ---
 
-## Ferramentas
+## Modos
+
+| Modo | Para quê | Ferramentas |
+|---|---|---|
+| **`design`** (padrão) | Qualidade máxima e consistente. O agente só escreve conteúdo. | 31 |
+| `full` | Também expõe as 49 ferramentas de baixo nível (posicionar, formatar, bordas...) | 68 |
+
+Escolha com `PPTX_MCP_MODE=design|full` ou `python -m pptx_mcp --mode full`.
+
+## Layouts (modo design)
+
+| Layout | Uso | Conteúdo |
+|---|---|---|
+| `cover` | Capa | title, subtitle, eyebrow, date, author |
+| `section` | Divisória de seção | number, title, subtitle |
+| `agenda` | Agenda numerada | items (2–8) |
+| `kpis` | Cards de indicadores com variação ▲▼ colorida | kpis (2–4: value, label, delta, good), insight |
+| `bullets` | Pontos-chave + painel de destaque | points (1–6), callout {value, label} |
+| `cards` | Pilares / iniciativas | cards (2–4: title, text, tag) |
+| `comparison` | Antes × depois / opção A × B | left, right {title, tag, items}, verdict |
+| `chart` | Gráfico nativo + painel de leituras | chart_type, categories, series, insights, highlight |
+| `table` | Tabela estilo consultoria (números alinhados, total, destaque) | columns, rows, highlight_rows, total_row, takeaway |
+| `timeline` | Cronograma com status | steps (3–6: date, title, text, status) |
+| `process` | Funil / processo em chevrons com métricas | steps (3–5: title, value, text) |
+| `matrix` | 2×2 / SWOT | quadrants (4) |
+| `big_number` | Um número gigante + mensagem | value, statement, context |
+| `quote` | Depoimento | quote, author, role |
+| `image` | Print/imagem + pontos | image_path, points, caption |
+| `closing` | Encerramento | title, subtitle, contacts |
+
+Todo slide de conteúdo recebe automaticamente: *eyebrow*, título-conclusão, fonte dos dados, rodapé, logo e numeração de página (renumerada ao salvar).
+
+### Uma chamada = deck completo
+
+```json
+build_deck({
+  "output_path": "C:/Apresentacoes/q4.pptx",
+  "theme": "executivo",
+  "footer_text": "ACME · Uso interno",
+  "logo_path": "C:/Apresentacoes/logo.png",
+  "slides": [
+    {"layout": "cover", "eyebrow": "Relatório Q4", "title": "Performance de Marketing 2026"},
+    {"layout": "kpis", "title": "Receita cresceu 18% com ROAS estável",
+     "kpis": [{"value": "R$ 482 mil", "label": "Receita", "delta": "+18%"},
+              {"value": "R$ 27,40", "label": "CPL", "delta": "-11%", "good": "down"}]},
+    {"layout": "chart", "title": "Dezembro foi o melhor mês", "chart_type": "column",
+     "categories": ["Out", "Nov", "Dez"], "series": [{"name": "Receita", "values": [84, 97, 106]}],
+     "highlight": -1, "insights": [{"value": "+26%", "text": "de outubro a dezembro"}]},
+    {"layout": "closing"}
+  ]
+})
+```
+
+Se algum slide não couber, **nada é salvo** e a resposta lista todos os problemas, por exemplo:
+`[slide 2 (cards)] 'cards.text[0]' is too long for this layout ... Shorten it.` O agente corrige e chama de novo.
+
+### Temas
+
+`executivo` (navy + âmbar), `moderno` (grafite + teal), `vibrante` (roxo + coral), `verde` (verde-escuro + amarelo).
+Para usar a identidade da sua empresa:
+
+```json
+{"base": "executivo", "primary": "#003366", "accent": "#FF8800", "secondary": "#4A90C2",
+ "heading_font": "Segoe UI Semibold", "body_font": "Segoe UI",
+ "logo_path": "C:/marca/logo.png", "footer_text": "ACME · Confidencial"}
+```
+
+Passe esse objeto (ou o caminho de um `.json` com ele) em `theme`. Também dá para usar um `.pptx`/`.potx` corporativo em `template_path`: os masters e fundos dele são preservados.
+
+> **Fontes:** a medição de texto usa os arquivos de fonte do Windows (`C:\Windows\Fonts`). Calibri, Segoe UI, Arial e Aptos já estão mapeadas. Para outra fonte, adicione o arquivo em `PPTX_MCP_FONT_DIR`.
+
+---
+
+## Ferramentas de baixo nível (modo `full`)
+
+![](docs/demo-2.png)
+
 
 | Grupo | Ferramentas |
 |---|---|
@@ -59,7 +139,7 @@ Isso cria a pasta `wheels\` com todas as dependências.
 powershell -ExecutionPolicy Bypass -File scripts\install_offline.ps1
 ```
 
-O script cria um `.venv`, instala tudo sem acessar a rede, roda os testes e gera `out\demo.pptx`.
+O script cria um `.venv`, instala tudo sem acessar a rede, roda os testes e gera `out\design_demo.pptx` (19 slides com todos os layouts).
 
 > Se a empresa tiver um mirror interno de pip (Artifactory/Nexus), basta `python -m venv .venv` e `.venv\Scripts\pip install -e .`.
 
@@ -82,6 +162,8 @@ O script cria um `.venv`, instala tudo sem acessar a rede, roda os testes e gera
 | Variável | Efeito |
 |---|---|
 | `PPTX_MCP_WORKDIR` | Restringe leitura/escrita a esta pasta (recomendado em ambiente corporativo). Caminhos relativos passam a ser relativos a ela. |
+| `PPTX_MCP_MODE` | `design` (padrão) ou `full`. |
+| `PPTX_MCP_FONT_DIR` | Pasta extra com arquivos .ttf para medição de texto. |
 | `PPTX_MCP_RENDERER` | `auto` (padrão), `powerpoint`, `libreoffice` ou `none`, para o `render_slide_preview`. |
 
 ---
@@ -98,6 +180,11 @@ A ferramenta devolve a imagem diretamente para o agente (modelos multimodais).
 ---
 
 ## Fluxo recomendado para o agente
+
+**Modo design (recomendado):** `build_deck` com todos os slides → (opcional) `render_slide_preview` → ajustar conteúdo se preciso → `build_deck` de novo.
+Também dá para montar slide a slide com `create_presentation(theme=...)`, `slide_kpis`, `slide_chart`... e `save_presentation`.
+
+**Modo full:**
 
 1. `create_presentation` (ou `open_presentation` + `get_presentation_outline`)
 2. `add_slide`, depois `apply_operations` com os `add_*` do slide
@@ -121,8 +208,9 @@ Exemplo de lote:
 ## Testes
 
 ```powershell
+.venv\Scripts\python tests\test_design.py
 .venv\Scripts\python tests\test_tools.py
-.venv\Scripts\python examples\demo_deck.py out\demo.pptx
+.venv\Scripts\python examples\design_deck.py out\design_demo.pptx executivo
 ```
 
 ## Limitações conhecidas (python-pptx)
@@ -136,6 +224,12 @@ Exemplo de lote:
 
 ```
 pptx_mcp/
+  design/
+    theme.py         tokens: cores, fontes, escala tipográfica, grid, temas
+    fit.py           medição de texto com métricas reais (Pillow + TTF locais)
+    canvas.py        primitivas (texto com auto-fit, cards, gráfico e tabela estilizados)
+    components.py    os 16 layouts
+  ops_templates.py   ferramentas slide_*, build_deck, set_theme
   core.py            registro de ferramentas, sessões, unidades, cores, sandbox de caminhos
   ops_presentation.py apresentação e slides
   ops_shapes.py      formas, imagens, linhas, alinhamento, z-order
@@ -146,5 +240,7 @@ pptx_mcp/
   ops_preview.py     preview PNG (PowerPoint COM / LibreOffice)
   server.py          servidor MCP (SDK mcp v1 e v2)
 ```
+
+Para criar um layout novo, escreva uma função em `design/components.py` usando o `Canvas` (só grid e tokens do tema), registre-a em `LAYOUTS` e crie o `slide_<nome>` em `ops_templates.py`.
 
 Para adicionar uma ferramenta, crie uma função com type hints e docstring e decore com `@tool()`. Ela aparece automaticamente no MCP e no `apply_operations`.
